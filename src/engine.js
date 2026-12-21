@@ -9,6 +9,7 @@ const POWER_FACES = ['double', 'shield', 'extra', 'swap', 'rescue', 'blank'];
 
 const DEFAULT_SETTINGS = {
   mode: 'classic',            // 'classic' | 'power' (second, special dice)
+  teams: false,               // 2v2: red+yellow vs green+blue
   tokensPerPlayer: 4,         // 1..4
   startWithTokenOut: false,   // first token already on its start square
   releaseOn: 'six',           // 'six' | 'six_one' | 'five_six' | 'any'
@@ -35,6 +36,9 @@ const SETTING_LIMITS = {
   turnTimer: [0, 120],
 };
 
+const PARTNER = { red: 'yellow', yellow: 'red', green: 'blue', blue: 'green' };
+const TEAM_OF = { red: 0, yellow: 0, green: 1, blue: 1 };
+
 const RELEASE_VALUES = { six: [6], six_one: [1, 6], five_six: [5, 6], any: [1, 2, 3, 4, 5, 6] };
 
 function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
@@ -60,6 +64,7 @@ class Game {
     this.rng = rng;
     this.order = COLORS.filter((c) => colors.includes(c));
     if (this.order.length < 2) throw new Error('Need at least 2 players');
+    if (this.settings.teams && this.order.length !== 4) throw new Error('2v2 Teams needs all four seats filled (add bots?)');
     const n = this.settings.tokensPerPlayer;
     this.tokens = {};
     this.shield = {};
@@ -89,6 +94,49 @@ class Game {
     return this.order.filter((c) => !this.removed.includes(c));
   }
 
+  get teams() {
+    return !!this.settings.teams;
+  }
+
+  partner(color) {
+    return this.teams ? PARTNER[color] : null;
+  }
+
+  /** Same colour, or partners in teams mode. */
+  friendly(a, b) {
+    return a === b || (this.teams && TEAM_OF[a] === TEAM_OF[b]);
+  }
+
+  /** Whose tokens the player in `seat` moves: their partner's once their own are all home. */
+  moverOf(seat) {
+    const p = this.partner(seat);
+    if (p && this.finished.includes(seat) && !this.removed.includes(p) && !this.finished.includes(p)) return p;
+    return seat;
+  }
+
+  get mover() {
+    return this.moverOf(this.turn);
+  }
+
+  /** Can this seat still take turns? */
+  seatLive(c) {
+    if (this.removed.includes(c)) return false;
+    return this.moverOf(c) !== c || !this.finished.includes(c);
+  }
+
+  /** In teams mode: the team (pair of colours) whose remaining members are all home, if any. */
+  teamDone() {
+    for (const t of [0, 1]) {
+      const members = this.order.filter((c) => TEAM_OF[c] === t && !this.removed.includes(c));
+      if (members.length && members.every((c) => this.finished.includes(c))) return this.order.filter((c) => TEAM_OF[c] === t);
+    }
+    return null;
+  }
+
+  liveTeams() {
+    return new Set(this.order.filter((c) => this.seatLive(c)).map((c) => TEAM_OF[c])).size;
+  }
+
   isSafe(abs) {
     return this.settings.safeSquares && SAFE_ABS.includes(abs);
   }
@@ -107,20 +155,23 @@ class Game {
     if (!this.settings.blocks) return false;
     const counts = {};
     for (const t of this.tokensAt(abs)) {
-      if (t.color === color) continue;
-      counts[t.color] = (counts[t.color] || 0) + 1;
-      if (counts[t.color] >= 2) return true;
+      if (this.friendly(t.color, color)) continue;
+      const side = this.teams ? 'team' + TEAM_OF[t.color] : t.color;
+      counts[side] = (counts[side] || 0) + 1;
+      if (counts[side] >= 2) return true;
     }
     return false;
   }
 
   capturableAt(abs, color, ignoreSafe = false) {
     if (!ignoreSafe && this.isSafe(abs)) return [];
-    return this.tokensAt(abs).filter((t) => t.color !== color && !this.shield[t.color][t.idx]);
+    return this.tokensAt(abs).filter((t) => !this.friendly(t.color, color) && !this.shield[t.color][t.idx]);
   }
 
   canEnterHome(color) {
-    return !this.settings.captureToEnterHome || this.captured[color];
+    if (!this.settings.captureToEnterHome) return true;
+    const p = this.partner(color);
+    return this.captured[color] || (!!p && this.captured[p]);
   }
 
   canRelease(value) {
@@ -176,7 +227,7 @@ class Game {
     this.tokens[color].forEach((p, idx) => { if (p >= 0 && p <= 51) mine.push(idx); });
     const targets = [];
     for (const c of this.active) {
-      if (c === color || this.finished.includes(c)) continue;
+      if (this.friendly(c, color) || this.finished.includes(c)) continue;
       this.tokens[c].forEach((p, idx) => {
         if (p >= 0 && p <= 51 && !this.shield[c][idx]) targets.push({ color: c, idx });
       });
@@ -192,7 +243,7 @@ class Game {
 
   options() {
     if (this.phase !== 'move') return null;
-    const color = this.turn;
+    const color = this.mover;
     return {
       moves: this.legalMoves(color, this.dice),
       doubleMoves: this.power === 'double' ? this.legalMoves(color, this.dice, true) : [],
@@ -267,32 +318,36 @@ class Game {
     }
   }
 
-  move(color, idx, { double = false } = {}) {
-    this.assertTurn(color, 'move');
+  // `seat` is the player whose turn it is; in teams mode a finished seat moves its partner's tokens.
+  move(seat, idx, { double = false } = {}) {
+    this.assertTurn(seat, 'move');
+    const color = this.moverOf(seat);
     const doubled = !!double && this.power === 'double';
     const steps = doubled ? this.dice * 2 : this.dice;
     const mv = this.computeMove(color, idx, steps, this.canRelease(this.dice));
     if (!mv) throw new Error('That token cannot move');
     const events = [];
-    this.applyMove(color, mv, events, doubled ? { doubled: true } : {});
-    this.afterAction(color, events);
+    this.applyMove(color, mv, events, { ...(doubled ? { doubled: true } : {}), ...(color !== seat ? { by: seat } : {}) });
+    this.afterAction(seat, events, color);
     return events;
   }
 
-  rescue(color) {
-    this.assertTurn(color, 'move');
+  rescue(seat) {
+    this.assertTurn(seat, 'move');
     if (this.power !== 'rescue') throw new Error('No rescue available');
+    const color = this.moverOf(seat);
     const mv = this.rescueOption(color);
     if (!mv) throw new Error('No token to rescue');
     const events = [];
-    this.applyMove(color, mv, events, { rescue: true });
-    this.afterAction(color, events);
+    this.applyMove(color, mv, events, { rescue: true, ...(color !== seat ? { by: seat } : {}) });
+    this.afterAction(seat, events, color);
     return events;
   }
 
-  swap(color, idx, tColor, tIdx) {
-    this.assertTurn(color, 'move');
+  swap(seat, idx, tColor, tIdx) {
+    this.assertTurn(seat, 'move');
     if (this.power !== 'swap') throw new Error('No swap available');
+    const color = this.moverOf(seat);
     const opts = this.swapOptions(color);
     if (!opts || !opts.mine.includes(idx) || !opts.targets.some((t) => t.color === tColor && t.idx === tIdx)) {
       throw new Error('Invalid swap');
@@ -302,21 +357,30 @@ class Game {
     this.tokens[color][idx] = relOf(color, theirAbs);
     this.tokens[tColor][tIdx] = relOf(tColor, myAbs);
     const events = [{ type: 'swap', color, idx, tColor, tIdx, a: this.tokens[color][idx], b: this.tokens[tColor][tIdx] }];
-    this.afterAction(color, events);
+    this.afterAction(seat, events, color);
     return events;
   }
 
-  afterAction(color, events) {
+  afterAction(seat, events, color = seat) {
     if (!this.finished.includes(color) && this.tokens[color].every((p) => p === FINISH)) {
       this.finished.push(color);
-      this.bonus = 0;
-      events.push({ type: 'finish', color, place: this.finished.length });
+      if (this.teams) {
+        const done = this.teamDone();
+        events.push({ type: 'finish', color, place: this.finished.length, team: true, partnerNext: !done && this.moverOf(color) !== color });
+        if (done || this.liveTeams() <= 1) {
+          this.finish(events);
+          return;
+        }
+      } else {
+        this.bonus = 0;
+        events.push({ type: 'finish', color, place: this.finished.length });
+      }
       const remaining = this.active.filter((c) => !this.finished.includes(c));
-      if (remaining.length <= 1) {
+      if (!this.teams && remaining.length <= 1) {
         this.finish(events);
         return;
       }
-      if (this.finished.length === 1 && !this.continued) {
+      if (!this.teams && this.finished.length === 1 && !this.continued) {
         this.phase = 'winner';
         this.dice = null;
         this.power = null;
@@ -324,10 +388,10 @@ class Game {
         return;
       }
     }
-    if (this.bonus > 0 && !this.finished.includes(color)) {
+    if (this.bonus > 0 && this.seatLive(seat)) {
       this.bonus--;
       this.phase = 'roll';
-      events.push({ type: 'bonus', color, left: this.bonus });
+      events.push({ type: 'bonus', color: seat, left: this.bonus });
       return;
     }
     this.nextTurn(events);
@@ -336,7 +400,7 @@ class Game {
   nextTurn(events) {
     this.sixStreak = 0;
     this.bonus = 0;
-    const live = this.active.filter((c) => !this.finished.includes(c));
+    const live = this.order.filter((c) => this.seatLive(c));
     if (live.length === 0) return;
     let i = this.order.indexOf(this.turn);
     for (let k = 0; k < this.order.length; k++) {
@@ -355,6 +419,26 @@ class Game {
   }
 
   finish(events) {
+    if (this.teams) {
+      // winning team: the one that got everybody home, else the one further ahead
+      const teamScore = (t) => this.order.filter((c) => TEAM_OF[c] === t && !this.removed.includes(c)).reduce((s, c) => s + this.progress(c), 0)
+        - (this.order.some((c) => TEAM_OF[c] === t && !this.removed.includes(c)) ? 0 : 1e6);
+      const done = this.teamDone();
+      const win = done ? TEAM_OF[done[0]] : (teamScore(0) >= teamScore(1) ? 0 : 1);
+      const byFinish = (a, b) => {
+        const fa = this.finished.indexOf(a), fb = this.finished.indexOf(b);
+        if (fa >= 0 || fb >= 0) return (fa < 0 ? 99 : fa) - (fb < 0 ? 99 : fb);
+        return this.progress(b) - this.progress(a);
+      };
+      const side = (t) => this.order.filter((c) => TEAM_OF[c] === t).sort(byFinish);
+      this.winningTeam = side(win);
+      this.ranking = [...side(win), ...side(1 - win)];
+      this.phase = 'over';
+      this.dice = null;
+      this.power = null;
+      events.push({ type: 'gameover', ranking: this.ranking, team: this.winningTeam });
+      return;
+    }
     const rest = this.active.filter((c) => !this.finished.includes(c)).sort((a, b) => this.progress(b) - this.progress(a));
     this.ranking = [...this.finished, ...rest, ...this.removed];
     this.phase = 'over';
@@ -385,7 +469,8 @@ class Game {
     const events = [{ type: 'removed', color }];
     if (this.phase === 'over') return events;
     const remaining = this.active.filter((c) => !this.finished.includes(c));
-    if (remaining.length <= 1) {
+    const over = this.teams ? (this.liveTeams() <= 1 || !!this.teamDone()) : remaining.length <= 1;
+    if (over) {
       this.finish(events);
     } else if (this.turn === color && this.phase !== 'winner') {
       this.nextTurn(events);
@@ -410,6 +495,7 @@ class Game {
     this.finished = this.finished.map(m);
     this.removed = this.removed.map(m);
     if (this.ranking) this.ranking = this.ranking.map(m);
+    if (this.winningTeam) this.winningTeam = this.winningTeam.map(m);
     this.forced = this.forced.map((f) => ({ ...f, color: f.color ? m(f.color) : null }));
   }
 
@@ -423,7 +509,7 @@ class Game {
   }
 
   devSetTurn(color) {
-    if (!this.active.includes(color) || this.finished.includes(color)) throw new Error('Colour not playing');
+    if (!this.seatLive(color)) throw new Error('Colour not playing');
     this.turn = color;
     this.phase = 'roll';
     this.dice = null;
@@ -442,6 +528,9 @@ class Game {
       shield: this.shield,
       captured: this.captured,
       turn: this.turn,
+      mover: this.phase === 'over' ? null : this.mover,
+      teams: this.teams,
+      winningTeam: this.winningTeam || null,
       phase: this.phase,
       dice: this.dice,
       power: this.power,
@@ -461,4 +550,4 @@ class Game {
   }
 }
 
-module.exports = { Game, DEFAULT_SETTINGS, sanitizeSettings, POWER_FACES, RELEASE_VALUES, FINISH, HOME0 };
+module.exports = { Game, PARTNER, TEAM_OF, DEFAULT_SETTINGS, sanitizeSettings, POWER_FACES, RELEASE_VALUES, FINISH, HOME0 };

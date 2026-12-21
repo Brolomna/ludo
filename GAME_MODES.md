@@ -1,6 +1,6 @@
 # Game mode ideas
 
-**Built so far:** Classic (with every house rule above) and ⚡ Power Dice.
+**Built so far:** Classic (with every house rule), ⚡ Power Dice and 👥 2v2 Teams.
 Below are more modes that would fit the same engine. Rough build effort is in brackets.
 
 ## Dice twists
@@ -18,7 +18,7 @@ Below are more modes that would fit the same engine. Rough build effort is in br
 10. **Fog of War** [M]: you only see opponent tokens within 6 squares of yours. Captures become surprises.
 
 ## Team & social
-11. **2 v 2 Teams** [S]: partners sit opposite (red+yellow vs green+blue), can't capture each other, can stand together as a blockade, and a team wins when both partners are home. The finished partner can keep rolling for the teammate.
+11. **2 v 2 Teams (built)**: partners sit opposite (red+yellow vs green+blue), can't capture each other, can stand together as a blockade, and a team wins when both partners are home. The finished partner can keep rolling for the teammate.
 12. **King of the Board** [M]: a crown sits in the centre. The first token to reach home takes it, and whoever captures the crown-holder's token steals it. Most turns holding the crown wins.
 13. **Bounty Hunter** [S]: each player gets a secret target colour. Capturing your target is worth +3 rolls. Revealed at the end.
 14. **Hot Potato** [S]: one token carries a 💣 that passes on whenever that token is captured or captures. When the 30-second fuse runs out, the bomb holder's token goes home.
@@ -29,4 +29,4 @@ Below are more modes that would fit the same engine. Rough build effort is in br
 17. **Tournament / Best of 3** [M]: room keeps a points table across rematches (4/3/2/1 points per place).
 18. **Revenge Mode** [S]: a captured token gets one "revenge" release without needing a 6, but only if it then chases the token that captured it.
 
-Easiest wins with the current code: **2 v 2 Teams**, **Twin Dice**, **Portals**, **Blitz** (mostly a preset) and the **Chaos faces** for Power Dice. Each of them is a few rule checks in `src/engine.js` plus a lobby toggle.
+Easiest wins with the current code: **Twin Dice**, **Portals**, **Blitz** (mostly a preset) and the **Chaos faces** for Power Dice. Each of them is a few rule checks in `src/engine.js` plus a lobby toggle.

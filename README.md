@@ -33,6 +33,7 @@ Rooms live in memory: restarting the server ends running games.
 | Setting | Options |
 |---|---|
 | Game mode | Classic · Power Dice |
+| 👥 2v2 Teams | on/off (works with Classic and Power Dice) |
 | Tokens per player | 1 – 4 |
 | Leave the yard on | 6 only · 6 or 1 · 5 or 6 · any number |
 | Start with one token already out | on/off |
@@ -48,7 +49,18 @@ Rooms live in memory: restarting the server ends running games.
 | Auto-move when there's only one option | on/off |
 | Turn timer | off · 15 · 30 · 60 s (auto-plays when it runs out) |
 
-Presets: Classic, Quick ⚡, Cut-throat 🔪, Chill 🌴, Fortress 🧱.
+Presets: Classic, Quick ⚡, Cut-throat 🔪, Chill 🌴, 2v2 Teams 👥, Fortress 🧱.
+
+### 👥 2v2 Teams
+
+Turn it on in the lobby. It needs all four seats filled (bots count).
+
+- **Teams:** Red + Yellow vs Green + Blue. Partners sit opposite each other, so choose seats (or use the dev console's colour swap) to pick your partner.
+- **No friendly fire:** partners can't capture each other or swap with each other, and their tokens can share a square.
+- **Blockades:** with blockades on, a partner's token counts toward your blockade (one red + one yellow token on a square blocks Green and Blue), and your own team can always pass.
+- **Shared capture rule:** with "capture before going home" on, a capture by either partner unlocks the home column for both.
+- **Finishing early:** once all your tokens are home you keep your turns and roll for your partner's tokens.
+- **Winning:** the first team with both partners fully home wins. If a whole team leaves, the other team wins.
 
 ### Power Dice mode
 

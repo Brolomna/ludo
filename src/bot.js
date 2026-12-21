@@ -13,7 +13,7 @@ function scoreMove(game, color, mv) {
   // danger: opponent tokens within 6 squares behind the landing square
   if (abs !== null && !(game.settings.safeSquares && SAFE_ABS.includes(abs))) {
     for (const c of game.active) {
-      if (c === color) continue;
+      if (game.friendly(c, color)) continue;
       for (const p of game.tokens[c]) {
         const a = absOf(c, p);
         if (a === null) continue;
@@ -28,8 +28,8 @@ function scoreMove(game, color, mv) {
 
 /** Pick the bot's action for the current game state. */
 function chooseAction(game) {
-  const color = game.turn;
   if (game.phase === 'roll') return { type: 'roll' };
+  const color = game.mover;
   const o = game.options();
   let best = null;
   for (const mv of o.moves) {

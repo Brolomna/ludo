@@ -345,3 +345,10 @@ h2 small { color: var(--muted); font-size: 14px; font-weight: 500; margin-left: 
 
 .host-tools { margin-top: 16px; }
 .host-tools .btn { width: 100%; }
+
+/* teams */
+.team-head { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); padding: 8px 10px 2px; }
+.team-head:not(:first-child) { margin-top: 6px; border-top: 1px solid rgba(255,255,255,.06); padding-top: 10px; }
+.team-pod { display: flex; gap: 8px; align-items: flex-end; padding: 0 6px; }
+.team-pod.win { filter: drop-shadow(0 0 24px rgba(255, 209, 102, .35)); }
+#add-bot[hidden] + #start-btn { grid-column: 1 / -1; }

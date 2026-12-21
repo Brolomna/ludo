@@ -253,3 +253,124 @@ test('random full games terminate', () => {
     assert.equal(g.ranking.length, 4);
   }
 });
+
+// ---------------- 2v2 teams ----------------
+const ALL = ['red', 'green', 'yellow', 'blue'];
+function teamGame(settings = {}) {
+  const g = new Game(ALL, { teams: true, ...settings }, rng0);
+  g.turn = 'red';
+  return g;
+}
+
+test('teams need four players', () => {
+  assert.throws(() => new Game(['red', 'green'], { teams: true }, rng0), /four/);
+});
+
+test('partners cannot capture each other but opponents can', () => {
+  const g = teamGame();
+  g.tokens.red[0] = 10;
+  g.tokens.yellow[0] = B.relOf('yellow', B.absOf('red', 14));
+  rig(g, 4);
+  g.roll('red');
+  g.move('red', 0);
+  assert.equal(g.tokens.yellow[0], B.relOf('yellow', B.absOf('red', 14)), 'partner untouched');
+  assert.equal(g.turn, 'green', 'no capture bonus');
+
+  g.tokens.green[0] = 1;
+  g.tokens.blue[0] = B.relOf('blue', B.absOf('green', 4)); // partner of green
+  g.tokens.red[1] = B.relOf('red', B.absOf('green', 3));    // opponent
+  rig(g, 2);
+  g.roll('green');
+  const ev = g.move('green', 0);
+  assert.deepEqual(ev.find((e) => e.type === 'move').captures, [{ color: 'red', idx: 1 }]);
+});
+
+test('mixed team blockade stops opponents, but not the team', () => {
+  const g = teamGame({ blocks: true });
+  const abs = B.absOf('green', 5);
+  g.tokens.red[0] = B.relOf('red', abs);
+  g.tokens.yellow[0] = B.relOf('yellow', abs);
+  g.tokens.green[0] = 3;
+  g.turn = 'green';
+  rig(g, 4);
+  g.roll('green');
+  assert.equal(g.turn, 'yellow', 'green blocked -> no move');
+  // yellow can pass its own team blockade
+  g.tokens.yellow[1] = B.relOf('yellow', abs) - 2;
+  rig(g, 4);
+  g.roll('yellow');
+  assert.equal(g.phase, 'move');
+  assert.ok(g.options().moves.some((m) => m.idx === 1));
+});
+
+test('finished player rolls for partner, team wins when both are home', () => {
+  const g = teamGame({ tokensPerPlayer: 1, homeBonusRolls: 0 });
+  g.tokens.red[0] = 56;
+  rig(g, 1);
+  g.roll('red');
+  const ev = g.move('red', 0);
+  assert.ok(ev.some((e) => e.type === 'finish' && e.partnerNext));
+  assert.equal(g.phase, 'roll', 'no winner pause in teams');
+  assert.equal(g.turn, 'green');
+  // advance to red's seat again
+  g.devSetTurn('red');
+  assert.equal(g.mover, 'yellow');
+  g.tokens.yellow[0] = 55;
+  rig(g, 2);
+  g.roll('red');
+  assert.deepEqual(g.options().moves.map((m) => m.idx), [0]);
+  const ev2 = g.move('red', 0);
+  assert.equal(ev2.find((e) => e.type === 'move').by, 'red');
+  assert.ok(ev2.some((e) => e.type === 'gameover'));
+  assert.deepEqual(g.winningTeam, ['red', 'yellow']);
+  assert.deepEqual(g.ranking.slice(0, 2), ['red', 'yellow']);
+});
+
+test('capture-to-enter-home is shared by the team', () => {
+  const g = teamGame({ captureToEnterHome: true });
+  g.captured.yellow = true;
+  g.tokens.red[0] = 49;
+  rig(g, 3);
+  g.roll('red');
+  g.move('red', 0);
+  assert.equal(g.tokens.red[0], 53);
+});
+
+test('swap cannot target your partner', () => {
+  const g = teamGame({ mode: 'power' });
+  g.tokens.red[0] = 5;
+  g.tokens.yellow[0] = 5;
+  g.forcedPower.push('swap');
+  rig(g, 3);
+  g.roll('red');
+  assert.equal(g.options().swap, null);
+});
+
+test('leaving player: a team with nobody left loses', () => {
+  const g = teamGame();
+  g.removeColor('green');
+  assert.notEqual(g.phase, 'over');
+  const ev = g.removeColor('blue');
+  assert.ok(ev.some((e) => e.type === 'gameover'));
+  assert.deepEqual(g.winningTeam, ['red', 'yellow']);
+});
+
+test('random team games terminate', () => {
+  let seed = 11;
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let n = 0; n < 30; n++) {
+    const g = new Game(ALL, { teams: true, mode: n % 2 ? 'power' : 'classic', blocks: n % 3 === 0, tokensPerPlayer: 1 + (n % 4) }, rng);
+    let guard = 0;
+    while (g.phase !== 'over' && guard++ < 30000) {
+      if (g.phase === 'roll') { g.roll(g.turn); continue; }
+      const o = g.options();
+      if (o.moves.length) g.move(g.turn, o.moves[Math.floor(rng() * o.moves.length)].idx);
+      else if (o.doubleMoves.length) g.move(g.turn, o.doubleMoves[0].idx, { double: true });
+      else if (o.rescue) g.rescue(g.turn);
+      else g.swap(g.turn, o.swap.mine[0], o.swap.targets[0].color, o.swap.targets[0].idx);
+    }
+    assert.equal(g.phase, 'over', 'team game ' + n);
+    assert.equal(g.winningTeam.length, 2);
+    assert.ok(g.winningTeam.every((c) => g.tokens[c].every((p) => p === FINISH)));
+  }
+});

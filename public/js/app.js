@@ -70,6 +70,11 @@
   const myColor = () => (me() || {}).color;
   const playerOf = (color) => S.room && S.room.players.find((p) => p.color === color);
   const nameOf = (color) => { const p = playerOf(color); return p ? p.name : CNAME[color]; };
+  const PARTNER = { red: 'yellow', yellow: 'red', green: 'blue', blue: 'green' };
+  const teamsOn = () => !!(S.room && (S.room.game ? S.room.game.teams : S.room.settings.teams));
+  const teamName = (c) => (c === 'red' || c === 'yellow' ? 'Red & Yellow' : 'Green & Blue');
+  /** Colour whose tokens I move right now (my partner's once mine are all home). */
+  const moveColor = () => { const g = game(); return g && isMyTurn() && g.mover ? g.mover : myColor(); };
   const isMyTurn = () => { const g = game(); return !!g && g.turn === myColor() && (g.phase === 'roll' || g.phase === 'move'); };
 
   function toast(msg, kind = 'info', color) {
@@ -218,6 +223,7 @@
   // SETTINGS UI (lobby + rules modal)
   // ======================================================================
   const SET_UI = [
+    { key: 'teams', label: '👥 2v2 Teams', hint: 'Red + Yellow vs Green + Blue. Partners can’t capture each other, finished players roll for their partner, and both partners home wins.' },
     { group: 'Starting' },
     { key: 'tokensPerPlayer', label: 'Tokens per player', options: [[4, '4 (classic)'], [3, '3'], [2, '2 (quick)'], [1, '1 (blitz)']] },
     { key: 'releaseOn', label: 'Leave the yard on', options: [['six', '6 only'], ['six_one', '6 or 1'], ['five_six', '5 or 6'], ['any', 'Any number']] },
@@ -243,6 +249,7 @@
     'Quick ⚡': { tokensPerPlayer: 2, startWithTokenOut: true, releaseOn: 'six_one', exactFinish: false, sixBonusRolls: 1, captureBonusRolls: 1, homeBonusRolls: 1 },
     'Cut-throat 🔪': { releaseOn: 'six', captureBonusRolls: 2, startCapture: true, safeSquares: false, captureToEnterHome: true, blocks: false },
     'Chill 🌴': { releaseOn: 'any', threeSixesPenalty: false, safeSquares: true, blocks: false, captureToEnterHome: false, exactFinish: false },
+    '2v2 Teams 👥': { teams: true, blocks: true, captureBonusRolls: 1, safeSquares: true },
     'Fortress 🧱': { blocks: true, safeSquares: true, startCapture: false, captureBonusRolls: 1 },
   };
 
@@ -255,7 +262,7 @@
       </div>`;
       if (editable) h += '<div class="presets">' + Object.keys(PRESETS).map((k) => `<button data-preset="${esc(k)}">${esc(k)}</button>`).join('') + '</div>';
     } else {
-      h += `<p class="hint">Mode: <b>${s.mode === 'power' ? '⚡ Power Dice' : '🎲 Classic'}</b> · ${s.tokensPerPlayer} tokens each</p>`;
+      h += `<p class="hint">Mode: <b>${s.mode === 'power' ? '⚡ Power Dice' : '🎲 Classic'}</b>${s.teams ? ' · <b>👥 2v2 Teams</b>' : ''} · ${s.tokensPerPlayer} tokens each</p>`;
     }
     for (const it of SET_UI) {
       if (it.group) { h += `<div class="set-group">${it.group}</div>`; continue; }
@@ -321,9 +328,10 @@
     $('#seats').innerHTML = COLORS.map((c) => {
       const p = playerOf(c);
       if (!p) {
-        return `<button class="seat open" data-take="${c}" style="${cvar(c)}"><div class="seat-color">${CNAME[c]}</div><div class="seat-name">Open seat</div><div class="tags"><span class="tag">${me() && me().color ? 'Tap to switch here' : 'Tap to sit here'}</span></div></button>`;
+        return `<button class="seat open" data-take="${c}" style="${cvar(c)}"><div class="seat-color">${CNAME[c]}${r.settings.teams ? ' · 👥 ' + teamName(c) : ''}</div><div class="seat-name">Open seat</div><div class="tags"><span class="tag">${me() && me().color ? 'Tap to switch here' : 'Tap to sit here'}</span></div></button>`;
       }
       const tags = [];
+      if (r.settings.teams) tags.push('👥 ' + teamName(c));
       if (p.id === r.hostId) tags.push('👑 Host');
       if (p.isBot) tags.push('🤖 Bot');
       if (p.id === pid) tags.push('You');
@@ -336,10 +344,11 @@
     const host = isHost();
     $('#add-bot').hidden = !host || seated.length >= 4;
     $('#start-btn').hidden = !host;
-    $('#start-btn').disabled = seated.length < 2;
+    const need = r.settings.teams ? 4 : 2;
+    $('#start-btn').disabled = seated.length < need;
     const hostP = r.players.find((p) => p.id === r.hostId);
     $('#lobby-hint').textContent = host
-      ? (seated.length < 2 ? 'Share the link, or add a bot. You need at least 2 players.' : 'Everyone in? Hit start!')
+      ? (seated.length < need ? (r.settings.teams ? '2v2 Teams needs all four seats filled. Share the link or add bots. Your partner sits opposite you.' : 'Share the link, or add a bot. You need at least 2 players.') : 'Everyone in? Hit start!')
       : 'Waiting for ' + (hostP ? hostP.name : 'the host') + ' to start the game…';
     $('.lobby-actions').hidden = !host;
     const key = JSON.stringify([r.settings, host]);
@@ -509,7 +518,7 @@
       const removed = g.removed.includes(c);
       const name = removed ? 'Left' : p ? p.name : CNAME[c];
       return `<div class="yard-label ${p && !p.connected ? 'offline' : ''}" style="left:${(ox + 3) / 15 * 100}%;top:${(oy + 0.56) / 15 * 100}%">
-        ${place >= 0 ? `<span class="medal">${MEDALS[place]}</span>` : ''}${p && p.isBot ? '🤖' : ''}${esc(name)}${p && p.id === pid ? ' (you)' : ''}</div>`;
+        ${place >= 0 ? `<span class="medal">${g.teams ? '🏠' : MEDALS[place]}</span>` : ''}${g.teams ? '<span class="medal" title="Team ' + teamName(c) + '">👥</span>' : ''}${p && p.isBot ? '🤖' : ''}${esc(name)}${p && p.id === pid ? ' (you)' : ''}</div>`;
     }).join('');
     $$('#board-svg .yard').forEach((y) => y.classList.toggle('empty', !g.order.includes(y.dataset.color) || g.removed.includes(y.dataset.color)));
     $$('#board-svg .yard').forEach((y) => y.classList.toggle('active', y.dataset.color === g.turn && (g.phase === 'roll' || g.phase === 'move')));
@@ -658,6 +667,7 @@
         }
         if (ev.doubled) floatText(ev.color, ev.path[ev.path.length - 1], ev.idx, '×2!');
         if (ev.rescue) floatText(ev.color, 0, ev.idx, 'Rescued!');
+        if (ev.by && !ev.captures.length) addLog(`${nm(ev.by)} moved partner ${nm(ev.color)}’s token`, ev.by);
         if (ev.release && !ev.rescue) addLog(`${nm(ev.color)} brought a token out`, ev.color);
         if (ev.captures.length) {
           const at = ev.path[ev.path.length - 1];
@@ -717,6 +727,12 @@
         break;
       case 'finish': {
         Sound.home();
+        if (ev.team) {
+          addLog(`${nm(ev.color)} has all tokens home 🏠${ev.partnerNext ? ' and now rolls for ' + nm(PARTNER[ev.color]) : ''}`, ev.color);
+          if (ev.partnerNext) { toast(nameOf(ev.color) + ' is home! Now helping ' + nameOf(PARTNER[ev.color]) + ' 🤝', 'big', ev.color); FX.celebrate(HEX[ev.color]); }
+          await sleep(500);
+          break;
+        }
         addLog(`${nm(ev.color)} finished ${ORD[ev.place - 1]}! ${MEDALS[ev.place - 1]}`, ev.color);
         if (ev.place > 1) { toast(nameOf(ev.color) + ' finished ' + ORD[ev.place - 1] + '!', 'big', ev.color); FX.celebrate(HEX[ev.color]); }
         await sleep(500);
@@ -774,7 +790,7 @@
     // tokens highlight
     const moves = currentMoves();
     const movable = new Set(moves.map((m) => m.idx));
-    const mc = myColor();
+    const mc = moveColor();
     let swapMine = new Set(), swapTargets = [];
     if (S.swapMode && g.options && g.options.swap) {
       swapMine = new Set(g.options.swap.mine);
@@ -800,12 +816,12 @@
     let text = '';
     if (g.phase === 'over') text = 'Game over';
     else if (g.phase === 'winner') text = `${esc(nameOf(g.finished[0]))} wins! <small>Waiting for the host…</small>`;
-    else if (mine && g.phase === 'roll') text = `Your turn! <small>${g.bonus > 0 || g.sixStreak > 0 ? 'Bonus roll — ' : ''}Tap the dice or press Space</small>`;
+    else if (mine && g.phase === 'roll') text = `Your turn! <small>${g.mover && g.mover !== g.turn ? 'Rolling for ' + esc(nameOf(g.mover)) + ' · ' : ''}${g.bonus > 0 || g.sixStreak > 0 ? 'Bonus roll · ' : ''}Tap the dice or press Space</small>`;
     else if (mine && g.phase === 'move') {
-      text = S.swapMode ? (S.swapPick === null ? 'Pick your token <small>to swap</small>' : 'Pick an opponent <small>to swap with</small>') : `You rolled ${g.dice}${S.double ? ' ×2' : ''} <small>Pick a token to move</small>`;
+      text = S.swapMode ? (S.swapPick === null ? 'Pick your token <small>to swap</small>' : 'Pick an opponent <small>to swap with</small>') : `You rolled ${g.dice}${S.double ? ' ×2' : ''} <small>${g.mover && g.mover !== g.turn ? 'Pick one of ' + esc(nameOf(g.mover)) + '’s tokens' : 'Pick a token to move'}</small>`;
     } else {
       const who = tp ? esc(tp.name) : CNAME[g.turn];
-      text = `${who}’s turn <small>${g.phase === 'move' ? 'rolled ' + g.dice + ', choosing a move…' : tp && tp.isBot ? 'thinking…' : tp && !tp.connected ? 'offline, auto-playing soon' : 'waiting for the roll…'}</small>`;
+      text = `${who}’s turn <small>${g.mover && g.mover !== g.turn ? 'playing for ' + esc(nameOf(g.mover)) + ' · ' : ''}${g.phase === 'move' ? 'rolled ' + g.dice + ', choosing a move…' : tp && tp.isBot ? 'thinking…' : tp && !tp.connected ? 'offline, auto-playing soon' : 'waiting for the roll…'}</small>`;
     }
     $('#turn-text').innerHTML = text;
     const canRoll = mine && g.phase === 'roll' && !busy;
@@ -849,13 +865,15 @@
     }
 
     // players list
-    $('#player-list').innerHTML = g.order.map((c) => {
+    const listOrder = g.teams ? ['red', 'yellow', 'green', 'blue'].filter((c) => g.order.includes(c)) : g.order;
+    $('#player-list').innerHTML = listOrder.map((c, li) => {
+      const head = g.teams && (li === 0 || li === 2) ? `<div class="team-head">👥 Team ${teamName(c)}${g.winningTeam && g.winningTeam.includes(c) ? ' 🏆' : ''}</div>` : '';
       const p = playerOf(c);
       const toks = g.tokens[c];
       const place = g.finished.indexOf(c);
       const removed = g.removed.includes(c);
-      const status = removed ? 'left' : place >= 0 ? MEDALS[place] + ' ' + ORD[place] : p && !p.connected ? 'offline' : p && p.isBot ? 'bot' : p && p.id === r.hostId ? 'host' : '';
-      return `<div class="p-row ${g.turn === c && !removed && (g.phase === 'roll' || g.phase === 'move') ? 'turn' : ''} ${p && !p.connected ? 'offline' : ''} ${removed ? 'removed' : ''}" style="${cvar(c)}">
+      const status = removed ? 'left' : place >= 0 ? (g.teams ? '🏠 all home' + (g.mover && g.turn === c && g.mover !== c ? ', rolling for partner' : '') : MEDALS[place] + ' ' + ORD[place]) : p && !p.connected ? 'offline' : p && p.isBot ? 'bot' : p && p.id === r.hostId ? 'host' : '';
+      return head + `<div class="p-row ${g.turn === c && !removed && (g.phase === 'roll' || g.phase === 'move') ? 'turn' : ''} ${p && !p.connected ? 'offline' : ''} ${removed ? 'removed' : ''}" style="${cvar(c)}">
         <div class="av">${p && p.id === r.hostId ? '👑' : ''}</div>
         <div class="pn"><b>${esc(p ? p.name : CNAME[c])}${p && p.id === pid ? ' (you)' : ''}</b><small>${status}</small></div>
         <div class="homes" title="tokens home">${toks.map((t) => `<i class="${t === B.FINISH ? 'in' : t >= 0 ? 'out' : ''}"></i>`).join('')}</div></div>`;
@@ -911,11 +929,11 @@
     const c = el.dataset.color, i = Number(el.dataset.idx);
     const g = game();
     if (S.swapMode) {
-      if (c === myColor()) { S.swapPick = i; Sound.click(); renderGame(); return; }
+      if (c === moveColor()) { S.swapPick = i; Sound.click(); renderGame(); return; }
       if (S.swapPick !== null) { send('swap', { idx: S.swapPick, tColor: c, tIdx: i }); hideDest(); }
       return;
     }
-    if (c !== myColor() || g.phase !== 'move') return;
+    if (c !== moveColor() || g.phase !== 'move') return;
     hideDest();
     $$('.token.movable', tokensEl).forEach((t) => t.classList.remove('movable'));
     send('move', { idx: i, double: S.double });
@@ -981,6 +999,25 @@
     if (!g || !g.ranking) return;
     const ov = $('#results-ov');
     const wasHidden = ov.hidden;
+    $('#results-title').textContent = g.winningTeam ? '🏆 Team ' + g.winningTeam.map(nameOf).join(' & ') + ' wins!' : 'Final standings';
+    if (g.winningTeam) {
+      if (wasHidden || fresh) {
+        const win = g.winningTeam, lose = g.ranking.filter((c) => !win.includes(c));
+        const col = (c, k, n, h, label) => `<div class="pod" style="${cvar(c)}"><div class="medal" style="animation-delay:${0.5 + n * 0.15}s">${k === 0 ? '🥇' : '🥈'}</div><div class="pname" style="animation-delay:${0.6 + n * 0.15}s">${esc(nameOf(c))}${g.removed.includes(c) ? ' (left)' : ''}</div>
+          <div class="bar" style="height:${h}px;animation-delay:${0.15 * n}s">${label}</div></div>`;
+        $('#podium').innerHTML = `<div class="team-pod win">${win.map((c, n) => col(c, 0, n, 210, '1')).join('')}</div><div class="team-pod">${lose.map((c, n) => col(c, 1, n + 2, 130, '2')).join('')}</div>`;
+      }
+      $('#results-actions').innerHTML = isHost()
+        ? '<button class="btn" id="r-rematch">Rematch</button><button class="btn ghost" id="r-lobby">Back to lobby</button>'
+        : '<span class="waiting">Waiting for the host…</span>';
+      ov.hidden = false;
+      if (wasHidden && fresh) {
+        Sound.win();
+        FX.celebrate(HEX[g.winningTeam[0]]);
+        setTimeout(() => FX.celebrate(HEX[g.winningTeam[1]]), 900);
+      }
+      return;
+    }
     const rank = g.ranking.filter((c) => !g.removed.includes(c));
     const order = rank.length >= 3 ? [1, 0, 2, 3] : [0, 1, 2, 3];
     const heights = [210, 160, 120, 80];
