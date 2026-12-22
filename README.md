@@ -38,7 +38,7 @@ Rooms live in memory: restarting the server ends running games.
 | Leave the yard on | 6 only · 6 or 1 · 5 or 6 · any number |
 | Start with one token already out | on/off |
 | Rolling a 6 gives | 0 – 3 extra rolls |
-| Three 6s in a row loses the turn | on/off |
+| Three 6s in a row | no penalty · lose the turn · lose the turn **and** your most advanced token goes back to the yard |
 | Capturing gives | 0 – 3 extra rolls |
 | Getting a token home gives | 0 – 3 extra rolls |
 | Safe squares (stars + starts) | on/off |

@@ -14,7 +14,7 @@ const DEFAULT_SETTINGS = {
   startWithTokenOut: false,   // first token already on its start square
   releaseOn: 'six',           // 'six' | 'six_one' | 'five_six' | 'any'
   sixBonusRolls: 1,           // extra rolls for rolling a 6 (0..3)
-  threeSixesPenalty: true,    // third consecutive 6 forfeits the turn
+  threeSixesPenalty: 'lose_turn', // third 6 in a row: 'off' | 'lose_turn' | 'send_home' (also sends the most advanced token home)
   captureBonusRolls: 1,       // extra rolls for capturing (0..3)
   homeBonusRolls: 1,          // extra rolls for bringing a token home (0..3)
   safeSquares: true,          // start squares + stars are safe
@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS = {
 const SETTING_LIMITS = {
   mode: ['classic', 'power'],
   releaseOn: ['six', 'six_one', 'five_six', 'any'],
+  threeSixesPenalty: ['off', 'lose_turn', 'send_home'],
   tokensPerPlayer: [1, 4],
   sixBonusRolls: [0, 3],
   captureBonusRolls: [0, 3],
@@ -46,7 +47,8 @@ function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
   if (!input || typeof input !== 'object') return out;
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if (!(key in input)) continue;
-    const v = input[key];
+    let v = input[key];
+    if (key === 'threeSixesPenalty' && typeof v === 'boolean') v = v ? 'lose_turn' : 'off'; // older saved settings
     const def = DEFAULT_SETTINGS[key];
     const lim = SETTING_LIMITS[key];
     if (typeof def === 'boolean') out[key] = !!v;
@@ -280,8 +282,18 @@ class Game {
     const events = [{ type: 'roll', color, value, power }];
 
     this.sixStreak = value === 6 ? this.sixStreak + 1 : 0;
-    if (value === 6 && this.settings.threeSixesPenalty && this.sixStreak >= 3) {
-      events.push({ type: 'penalty', color });
+    if (value === 6 && this.settings.threeSixesPenalty !== 'off' && this.sixStreak >= 3) {
+      const ev = { type: 'penalty', color };
+      if (this.settings.threeSixesPenalty === 'send_home') {
+        const mover = this.moverOf(color);
+        const idx = this.mostAdvanced(mover);
+        if (idx !== -1) {
+          ev.sent = { color: mover, idx, from: this.tokens[mover][idx] };
+          this.tokens[mover][idx] = -1;
+          this.shield[mover][idx] = false;
+        }
+      }
+      events.push(ev);
       this.bonus = 0;
       this.nextTurn(events);
       return events;
@@ -412,6 +424,18 @@ class Game {
     this.phase = 'roll';
     this.turnNo++;
     events.push({ type: 'turn', color: this.turn });
+  }
+
+  /** Index of the token furthest along its path (out of the yard, not finished), or -1. */
+  mostAdvanced(color) {
+    // p 51 is the square just past the home entry: it still needs a full lap, so it is the least advanced.
+    const rank = (p) => (p === 51 ? -0.5 : p);
+    let best = -1;
+    this.tokens[color].forEach((p, idx) => {
+      if (p < 0 || p === FINISH) return;
+      if (best === -1 || rank(p) > rank(this.tokens[color][best])) best = idx;
+    });
+    return best;
   }
 
   progress(color) {

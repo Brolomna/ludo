@@ -230,7 +230,7 @@
     { key: 'startWithTokenOut', label: 'Start with one token already out' },
     { group: 'Bonus rolls' },
     { key: 'sixBonusRolls', label: 'Rolling a 6 gives', options: [[0, 'Nothing extra'], [1, '+1 roll'], [2, '+2 rolls'], [3, '+3 rolls']] },
-    { key: 'threeSixesPenalty', label: 'Three 6s in a row', hint: 'Third 6 in a row loses the turn' },
+    { key: 'threeSixesPenalty', label: 'Three 6s in a row', hint: 'On the third 6 in a row. “Best token home” loses the turn and sends your most advanced token back to the yard', options: [['off', 'No penalty'], ['lose_turn', 'Lose turn'], ['send_home', 'Best token home']] },
     { key: 'captureBonusRolls', label: 'Capturing a token gives', options: [[0, 'Nothing extra'], [1, '+1 roll'], [2, '+2 rolls'], [3, '+3 rolls']] },
     { key: 'homeBonusRolls', label: 'Getting a token home gives', options: [[0, 'Nothing extra'], [1, '+1 roll'], [2, '+2 rolls'], [3, '+3 rolls']] },
     { group: 'Board' },
@@ -245,10 +245,10 @@
   ];
   const LIVE_KEYS = ['sixBonusRolls', 'threeSixesPenalty', 'captureBonusRolls', 'homeBonusRolls', 'safeSquares', 'startCapture', 'blocks', 'exactFinish', 'captureToEnterHome', 'autoMove', 'turnTimer', 'releaseOn'];
   const PRESETS = {
-    'Classic': { mode: 'classic', tokensPerPlayer: 4, startWithTokenOut: false, releaseOn: 'six', sixBonusRolls: 1, threeSixesPenalty: true, captureBonusRolls: 1, homeBonusRolls: 1, safeSquares: true, startCapture: false, blocks: false, exactFinish: true, captureToEnterHome: false },
+    'Classic': { mode: 'classic', tokensPerPlayer: 4, startWithTokenOut: false, releaseOn: 'six', sixBonusRolls: 1, threeSixesPenalty: 'lose_turn', captureBonusRolls: 1, homeBonusRolls: 1, safeSquares: true, startCapture: false, blocks: false, exactFinish: true, captureToEnterHome: false },
     'Quick ⚡': { tokensPerPlayer: 2, startWithTokenOut: true, releaseOn: 'six_one', exactFinish: false, sixBonusRolls: 1, captureBonusRolls: 1, homeBonusRolls: 1 },
     'Cut-throat 🔪': { releaseOn: 'six', captureBonusRolls: 2, startCapture: true, safeSquares: false, captureToEnterHome: true, blocks: false },
-    'Chill 🌴': { releaseOn: 'any', threeSixesPenalty: false, safeSquares: true, blocks: false, captureToEnterHome: false, exactFinish: false },
+    'Chill 🌴': { releaseOn: 'any', threeSixesPenalty: 'off', safeSquares: true, blocks: false, captureToEnterHome: false, exactFinish: false },
     '2v2 Teams 👥': { teams: true, blocks: true, captureBonusRolls: 1, safeSquares: true },
     'Fortress 🧱': { blocks: true, safeSquares: true, startCapture: false, captureBonusRolls: 1 },
   };
@@ -644,8 +644,26 @@
       }
       case 'penalty':
         Sound.error();
-        toast('Three 6s in a row! ' + nameOf(ev.color) + ' loses the turn 😬', 'big', ev.color);
-        addLog(`${nm(ev.color)} rolled three 6s and lost the turn`, ev.color);
+        if (ev.sent) {
+          toast('Three 6s! ' + nameOf(ev.color) + '’s best token goes home 💀', 'big', ev.color);
+          addLog(`${nm(ev.color)} rolled three 6s: lost the turn and their most advanced token`, ev.color);
+          const el = tokenEl(ev.sent.color, ev.sent.idx);
+          if (onBoard && el && S.shown[ev.sent.color]) {
+            const pt = pctOf(ev.sent.color, ev.sent.from, ev.sent.idx);
+            FX.burst($('#float-layer'), pt.x, pt.y, HEX[ev.sent.color], 16);
+            floatText(ev.sent.color, ev.sent.from, ev.sent.idx, 'Busted!');
+            Sound.capture();
+            el.classList.add('flying');
+            S.shown[ev.sent.color][ev.sent.idx] = -1;
+            await sleep(60);
+            layoutTokens();
+            await sleep(650);
+            el.classList.remove('flying');
+          }
+        } else {
+          toast('Three 6s in a row! ' + nameOf(ev.color) + ' loses the turn 😬', 'big', ev.color);
+          addLog(`${nm(ev.color)} rolled three 6s and lost the turn`, ev.color);
+        }
         await sleep(700);
         break;
       case 'nomove':

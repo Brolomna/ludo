@@ -374,3 +374,37 @@ test('random team games terminate', () => {
     assert.ok(g.winningTeam.every((c) => g.tokens[c].every((p) => p === FINISH)));
   }
 });
+
+test('three sixes can send the most advanced token home', () => {
+  const g = game(['red', 'green'], { threeSixesPenalty: 'send_home' });
+  g.tokens.red[0] = 0;
+  g.tokens.red[1] = 40;
+  g.tokens.red[2] = 53; // in the home column: still the most advanced
+  rig(g, 6, 6, 6);
+  g.roll('red'); g.move('red', 0);
+  g.roll('red'); g.move('red', 0);
+  const ev = g.roll('red');
+  const pen = ev.find((e) => e.type === 'penalty');
+  assert.deepEqual(pen.sent, { color: 'red', idx: 2, from: 53 });
+  assert.deepEqual(g.tokens.red.slice(0, 3), [12, 40, -1]);
+  assert.equal(g.turn, 'green');
+});
+
+test('three sixes with no tokens out just loses the turn; old boolean settings still work', () => {
+  const g = game(['red', 'green'], { threeSixesPenalty: 'send_home' });
+  g.sixStreak = 2;
+  rig(g, 6);
+  const ev = g.roll('red');
+  assert.equal(ev.find((e) => e.type === 'penalty').sent, undefined);
+  assert.equal(new Game(['red', 'green'], { threeSixesPenalty: true }, rng0).settings.threeSixesPenalty, 'lose_turn');
+  assert.equal(new Game(['red', 'green'], { threeSixesPenalty: false }, rng0).settings.threeSixesPenalty, 'off');
+});
+
+test('three sixes penalty can be turned off', () => {
+  const g = game(['red', 'green'], { threeSixesPenalty: 'off' });
+  g.tokens.red[0] = 0;
+  rig(g, 6, 6, 6);
+  for (let i = 0; i < 3; i++) { g.roll('red'); g.move('red', 0); }
+  assert.equal(g.tokens.red[0], 18);
+  assert.equal(g.turn, 'red');
+});

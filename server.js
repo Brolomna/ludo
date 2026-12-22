@@ -46,7 +46,7 @@ function animMs(events) {
     else if (e.type === 'move') ms += 120 + e.path.length * 170 + (e.captures.length ? 750 : 0);
     else if (e.type === 'swap') ms += 800;
     else if (e.type === 'home') ms += 400;
-    else if (e.type === 'penalty' || e.type === 'nomove') ms += 700;
+    else if (e.type === 'penalty' || e.type === 'nomove') ms += e.sent ? 1450 : 700;
     else if (e.type === 'finish') ms += 1200;
   }
   return ms;
