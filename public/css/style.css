@@ -352,3 +352,37 @@ h2 small { color: var(--muted); font-size: 14px; font-weight: 500; margin-left: 
 .team-pod { display: flex; gap: 8px; align-items: flex-end; padding: 0 6px; }
 .team-pod.win { filter: drop-shadow(0 0 24px rgba(255, 209, 102, .35)); }
 #add-bot[hidden] + #start-btn { grid-column: 1 / -1; }
+
+/* ---------- QR codes ---------- */
+.scan-btn { width: 100%; margin-top: 10px; }
+.qr-row { display: flex; gap: 16px; align-items: center; margin: -4px 0 20px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid var(--panel-b); }
+.qr-card { flex: none; padding: 8px; border: 0; border-radius: 14px; background: #fff; line-height: 0; box-shadow: 0 6px 20px rgba(0,0,0,.3); transition: transform .15s; }
+.qr-card:hover { transform: scale(1.04) rotate(-1deg); }
+.qr-card img { width: 132px; height: 132px; display: block; }
+.qr-text { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.qr-text b { font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+.qr-text span { color: var(--muted); font-size: 14px; }
+.qr-text .btn { padding: 8px 14px; font-size: 14px; margin-top: 4px; }
+.qr-big { position: relative; text-align: center; width: min(520px, 100%); }
+.qr-big .close { position: absolute; top: -6px; right: 0; }
+.qr-kicker { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--accent); margin: 0 0 14px; }
+.qr-frame { background: #fff; border-radius: 26px; padding: 18px; display: inline-block; line-height: 0; box-shadow: 0 0 0 6px rgba(255,255,255,.12), 0 20px 60px rgba(0,0,0,.5), 0 0 80px rgba(255, 209, 102, .25); animation: trophy .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.qr-frame img { width: min(68vmin, 420px); height: min(68vmin, 420px); display: block; image-rendering: pixelated; }
+.qr-code-big { font-family: var(--font-display); font-size: clamp(36px, 8vw, 56px); font-weight: 700; letter-spacing: 8px; margin-top: 16px; }
+.qr-url { color: var(--muted); font-size: 15px; word-break: break-all; }
+.scan-box { text-align: center; width: min(440px, 100%); }
+.scan-view { position: relative; width: 100%; aspect-ratio: 1; border-radius: 24px; overflow: hidden; background: #000; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-frame { position: absolute; inset: 14%; }
+.scan-frame i { position: absolute; width: 34px; height: 34px; border: 4px solid var(--accent); }
+.scan-frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 12px 0 0 0; }
+.scan-frame i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 12px 0 0; }
+.scan-frame i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 12px; }
+.scan-frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 12px 0; }
+.scan-line { position: absolute; left: 6%; right: 6%; height: 3px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 14px var(--accent); animation: scanline 2s ease-in-out infinite; }
+@keyframes scanline { 0%, 100% { top: 6%; } 50% { top: 92%; } }
+@media (max-width: 520px) {
+  .qr-card img { width: 104px; height: 104px; }
+  .qr-text b { font-size: 17px; }
+  .qr-text span { font-size: 13px; }
+}

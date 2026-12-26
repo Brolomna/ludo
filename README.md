@@ -22,6 +22,7 @@ Rooms live in memory: restarting the server ends running games.
 
 ## Features
 
+- **QR code joining**: the lobby shows a QR code of the invite link (tap it, or the room code chip mid-game, for a full-screen version to put on a TV or laptop). Friends scan it with their phone camera, or with the *📷 Scan the host’s QR code* button on the home screen, and land straight on the join screen. The in-app scanner needs the site on https (Render gives you that).
 - **Rooms by link** (`/r/ABCDE`) with name + colour pick, reconnect on refresh, spectators, host can kick players or add bots.
 - **Authoritative server**: dice and rules run on the server, so nobody can cheat from the browser.
 - **Animations & sound**: 3D dice, step-by-step token hops, capture knock-back with board shake, home bursts, winner confetti, podium results. All sounds are synthesised with WebAudio (no files); the 🔊 button mutes.

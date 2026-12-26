@@ -2,6 +2,7 @@
 const path = require('path');
 const http = require('http');
 const express = require('express');
+const QRCode = require('qrcode');
 const { Server } = require('socket.io');
 const { Game, DEFAULT_SETTINGS, sanitizeSettings, POWER_FACES } = require('./src/engine.js');
 const { chooseAction } = require('./src/bot.js');
@@ -15,6 +16,22 @@ const app = express();
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/r/:code', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
+// Render and most hosts sit behind a proxy: trust it so the QR links use https.
+app.set('trust proxy', true);
+// QR code (SVG) pointing at a room's invite link, built from the host the browser used.
+app.get('/qr/:code.svg', async (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) return res.status(400).send('bad code');
+  const url = `${req.protocol}://${req.get('host')}/r/${code}`;
+  try {
+    const svg = await QRCode.toString(url, { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#14183a', light: '#ffffff' } });
+    res.type('image/svg+xml').set('Cache-Control', 'public, max-age=3600').send(svg);
+  } catch (err) {
+    res.status(500).send('qr failed');
+  }
+});
+// QR scanner used by browsers without the built-in BarcodeDetector.
+app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr/dist/jsQR.js')));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: false } });

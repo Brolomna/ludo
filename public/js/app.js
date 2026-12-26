@@ -199,7 +199,7 @@
   }
   $('#sound-btn').textContent = Sound.muted ? '🔇' : '🔊';
   $('#sound-btn').addEventListener('click', () => { $('#sound-btn').textContent = Sound.toggle() ? '🔇' : '🔊'; });
-  $('#room-chip').addEventListener('click', () => copyLink());
+  $('#room-chip').addEventListener('click', () => openQr());
   $('#leave-btn').addEventListener('click', async () => {
     if (!confirm('Leave this room?')) return;
     await send('leave');
@@ -322,6 +322,8 @@
     const r = S.room;
     $('#lobby-code').textContent = r.code;
     $('#invite-link').value = inviteUrl(r.code);
+    const qrSrc = '/qr/' + r.code + '.svg';
+    if ($('#lobby-qr-img').getAttribute('src') !== qrSrc) $('#lobby-qr-img').src = qrSrc;
     $('#share-link').hidden = !navigator.share;
     const seated = r.players.filter((p) => p.color);
     $('#seat-count').textContent = seated.length + ' / 4';
@@ -364,6 +366,8 @@
     if (t) { Sound.click(); send('setColor', { color: t.dataset.take }); }
   });
   $('#copy-link').addEventListener('click', copyLink);
+  $('#lobby-qr').addEventListener('click', () => openQr());
+  $('#qr-full-btn').addEventListener('click', () => openQr());
   $('#share-link').addEventListener('click', () => navigator.share({ title: 'Ludo Party', text: 'Join my Ludo game!', url: inviteUrl(S.room.code) }).catch(() => {}));
   $('#add-bot').addEventListener('click', () => { Sound.click(); send('addBot'); });
   $('#start-btn').addEventListener('click', () => { Sound.unlock(); send('start'); });
@@ -1059,6 +1063,125 @@
     if (e.target.id === 'r-rematch') send('start');
     if (e.target.id === 'r-lobby') send('lobby');
   });
+
+  // ======================================================================
+  // QR CODES: show the room's code big, or scan someone else's
+  // ======================================================================
+  function openQr() {
+    if (!S.room) return;
+    const code = S.room.code;
+    $('#qr-big-img').src = '/qr/' + code + '.svg';
+    $('#qr-big-code').textContent = code;
+    $('#qr-big-url').textContent = inviteUrl(code).replace(/^https?:\/\//, '');
+    $('#qr-ov').hidden = false;
+    Sound.click();
+  }
+  $('#qr-copy').addEventListener('click', copyLink);
+  $('#qr-ov').addEventListener('click', (e) => { if (e.target.id === 'qr-ov') e.target.hidden = true; });
+
+  /** Pull a room code out of whatever a QR code contains (an invite link or a bare code). */
+  function codeFromScan(text) {
+    const t = String(text || '').trim();
+    const m = t.match(/\/r\/([A-Za-z0-9]{4,8})(?:[/?#]|$)/) || t.match(/[?&]room=([A-Za-z0-9]{4,8})/) || t.match(/^([A-Za-z0-9]{4,8})$/);
+    return m ? m[1].toUpperCase() : null;
+  }
+
+  const scan = { stream: null, raf: null, detector: null, canvas: null, busy: false };
+
+  function loadJsQR() {
+    if (window.jsQR) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = '/vendor/jsQR.js';
+      s.onload = res;
+      s.onerror = () => rej(new Error('Scanner failed to load'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function stopScan() {
+    cancelAnimationFrame(scan.raf);
+    scan.raf = null;
+    if (scan.stream) scan.stream.getTracks().forEach((t) => t.stop());
+    scan.stream = null;
+    $('#scan-video').srcObject = null;
+    $('#scan-ov').hidden = true;
+  }
+
+  async function openScanner() {
+    Sound.unlock();
+    const status = $('#scan-status');
+    $('#scan-ov').hidden = false;
+    status.textContent = 'Starting camera…';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      status.textContent = window.isSecureContext ? 'This browser can’t use the camera. Open your phone’s camera app and point it at the QR code instead.' : 'The camera only works on a secure (https) link. Use your phone’s camera app instead.';
+      return;
+    }
+    try {
+      scan.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    } catch (err) {
+      status.textContent = err && err.name === 'NotAllowedError'
+        ? 'Camera permission was blocked. Allow it in your browser settings, or use your phone’s camera app.'
+        : 'No camera found. Type the room code instead.';
+      return;
+    }
+    if ($('#scan-ov').hidden) { stopScan(); return; } // cancelled while asking for permission
+    const video = $('#scan-video');
+    video.srcObject = scan.stream;
+    await video.play().catch(() => {});
+    scan.detector = null;
+    if ('BarcodeDetector' in window) {
+      try {
+        const formats = await window.BarcodeDetector.getSupportedFormats();
+        if (formats.includes('qr_code')) scan.detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch { scan.detector = null; }
+    }
+    if (!scan.detector) {
+      try { await loadJsQR(); } catch (e) { status.textContent = e.message; return; }
+      scan.canvas = scan.canvas || document.createElement('canvas');
+    }
+    status.textContent = 'Looking for a QR code…';
+    let last = 0;
+    const tick = async (now) => {
+      if (!scan.stream) return;
+      scan.raf = requestAnimationFrame(tick);
+      if (scan.busy || now - last < 150 || video.readyState < 2) return;
+      last = now;
+      scan.busy = true;
+      try {
+        let text = null;
+        if (scan.detector) {
+          const codes = await scan.detector.detect(video);
+          if (codes.length) text = codes[0].rawValue;
+        } else {
+          const w = video.videoWidth, h = video.videoHeight;
+          const k = Math.min(1, 640 / Math.max(w, h));
+          const c = scan.canvas;
+          c.width = Math.round(w * k); c.height = Math.round(h * k);
+          const cx = c.getContext('2d', { willReadFrequently: true });
+          cx.drawImage(video, 0, 0, c.width, c.height);
+          const res = window.jsQR(cx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+          if (res) text = res.data;
+        }
+        if (text) {
+          const code = codeFromScan(text);
+          if (code) {
+            Sound.home();
+            if (navigator.vibrate) navigator.vibrate(60);
+            stopScan();
+            $('#code-input').value = code;
+            tryCode(code);
+          } else {
+            status.textContent = 'That QR code isn’t a Ludo Party room. Try the one on the host’s screen.';
+          }
+        }
+      } catch { /* keep scanning */ }
+      scan.busy = false;
+    };
+    scan.raf = requestAnimationFrame(tick);
+  }
+  $('#scan-btn').addEventListener('click', openScanner);
+  $('#scan-cancel').addEventListener('click', stopScan);
 
   // ======================================================================
   // HIDDEN DEV CONSOLE (host only)

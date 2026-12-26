@@ -21,7 +21,7 @@
       <span class="logo-text">Ludo<b>Party</b></span>
     </div>
     <div class="top-actions">
-      <button class="chip" id="room-chip" hidden title="Copy invite link"><span class="chip-label">Room</span> <b id="room-chip-code"></b></button>
+      <button class="chip" id="room-chip" hidden title="Show QR code &amp; invite link"><span class="chip-label">Room</span> <b id="room-chip-code"></b></button>
       <button class="icon-btn" id="rules-btn" hidden title="House rules">📜</button>
       <button class="icon-btn" id="sound-btn" title="Sound on/off">🔊</button>
       <button class="icon-btn" id="leave-btn" hidden title="Leave room">🚪</button>
@@ -51,6 +51,7 @@
             <input id="code-input" maxlength="6" placeholder="ABCDE" autocapitalize="characters">
             <button class="btn ghost" id="join-code-btn">Join</button>
           </div>
+          <button class="btn ghost scan-btn" id="scan-btn">📷 Scan the host’s QR code</button>
         </div>
         <p class="error" id="home-error"></p>
       </div>
@@ -66,6 +67,14 @@
               <input id="invite-link" readonly>
               <button class="btn" id="copy-link">Copy link</button>
               <button class="btn ghost" id="share-link" hidden>Share</button>
+            </div>
+          </div>
+          <div class="qr-row">
+            <button class="qr-card" id="lobby-qr" title="Show big QR code"><img id="lobby-qr-img" alt="QR code to join this room" width="132" height="132"></button>
+            <div class="qr-text">
+              <b>Scan to join</b>
+              <span>Friends point their phone camera at this code, type a name, pick a colour and they’re in.</span>
+              <button class="btn ghost" id="qr-full-btn">⛶ Show big QR</button>
             </div>
           </div>
           <h2>Players <small id="seat-count"></small></h2>
@@ -162,6 +171,31 @@
           <li><b>Power Dice mode:</b> a second die gives a power each roll: ×2 Double, 🛡️ Shield, 🎲 Extra roll, 🔄 Swap, 🛟 Rescue or Blank.</li>
         </ul>
       </details>
+    </div>
+  </div>
+
+  <!-- Big QR code for the room (TV / laptop screen) -->
+  <div class="overlay" id="qr-ov" hidden>
+    <div class="qr-big">
+      <button class="icon-btn close" data-close="qr-ov">✕</button>
+      <p class="qr-kicker">Scan to join</p>
+      <div class="qr-frame"><img id="qr-big-img" alt="QR code to join this room"></div>
+      <div class="qr-code-big" id="qr-big-code"></div>
+      <div class="qr-url" id="qr-big-url"></div>
+      <div class="ov-actions"><button class="btn" id="qr-copy">Copy link</button></div>
+    </div>
+  </div>
+
+  <!-- QR scanner -->
+  <div class="overlay" id="scan-ov" hidden>
+    <div class="scan-box">
+      <p class="qr-kicker">Point at the host’s QR code</p>
+      <div class="scan-view">
+        <video id="scan-video" playsinline muted></video>
+        <div class="scan-frame"><i></i><i></i><i></i><i></i><span class="scan-line"></span></div>
+      </div>
+      <p class="hint" id="scan-status">Starting camera…</p>
+      <div class="ov-actions"><button class="btn ghost" id="scan-cancel">Cancel</button></div>
     </div>
   </div>
 
